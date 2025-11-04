@@ -156,6 +156,8 @@ export default function LoginPage() {
 
   const handleGuestAccess = () => {
     localStorage.setItem('guestAccess', 'true');
+    // Set a 1-hour expiry for guest mode
+    localStorage.setItem('guestAccessExpiry', String(Date.now() + 60 * 60 * 1000));
     localStorage.setItem('guestUser', JSON.stringify({
       id: 'guest',
       username: 'Guest User',

@@ -6,10 +6,43 @@ import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { formatDistanceToNow } from 'date-fns';
 import { Users, UserCheck, CheckSquare, DollarSign, Clock, Plus } from 'lucide-react';
+import { useEffect, useState } from 'react';
 
 interface ActivityFeedProps {
   className?: string;
 }
+
+// Demo activity data for guest users
+const GUEST_DEMO_ACTIVITIES = [
+  {
+    id: 'guest-activity-1',
+    title: 'New lead added',
+    description: 'John Smith was added as a new lead',
+    type: 'lead',
+    createdAt: new Date(Date.now() - 1000 * 60 * 30).toISOString(), // 30 minutes ago
+  },
+  {
+    id: 'guest-activity-2',
+    title: 'Task completed',
+    description: 'Follow-up call with potential buyer completed',
+    type: 'task',
+    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 2).toISOString(), // 2 hours ago
+  },
+  {
+    id: 'guest-activity-3',
+    title: 'New offer created',
+    description: 'Offer for 123 Main St property was created',
+    type: 'offer',
+    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 5).toISOString(), // 5 hours ago
+  },
+  {
+    id: 'guest-activity-4',
+    title: 'Buyer added',
+    description: 'Sarah Johnson was added as a new buyer',
+    type: 'buyer',
+    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString(), // 1 day ago
+  },
+];
 
 const getActivityIcon = (type: string) => {
   switch (type) {
@@ -42,9 +75,25 @@ const getActivityColor = (type: string) => {
 };
 
 export function ActivityFeed({ className }: ActivityFeedProps) {
-  const { data: activities, isLoading, error } = trpc.analytics.getActivityFeed.useQuery();
+  const [isGuestUser, setIsGuestUser] = useState(false);
+  const [guestData, setGuestData] = useState(GUEST_DEMO_ACTIVITIES);
+  
+  // Check if user is in guest mode
+  useEffect(() => {
+    const guestAccess = localStorage.getItem('guestAccess');
+    setIsGuestUser(guestAccess === 'true');
+  }, []);
+  
+  // Only query real data if not in guest mode
+  const { data: activities, isLoading, error } = trpc.analytics.getActivityFeed.useQuery(
+    undefined, 
+    { enabled: !isGuestUser }
+  );
+  
+  // Use guest demo data if in guest mode
+  const displayData = isGuestUser ? guestData : activities;
 
-  if (isLoading) {
+  if (!isGuestUser && isLoading) {
     return (
       <Card className={className}>
         <CardHeader>
@@ -67,7 +116,7 @@ export function ActivityFeed({ className }: ActivityFeedProps) {
     );
   }
 
-  if (error || !activities) {
+  if (!isGuestUser && (error || !activities)) {
     return (
       <Card className={className}>
         <CardHeader>
@@ -82,7 +131,7 @@ export function ActivityFeed({ className }: ActivityFeedProps) {
     );
   }
 
-  if (activities.length === 0) {
+  if (!isGuestUser && activities && activities.length === 0) {
     return (
       <Card className={className}>
         <CardHeader>
@@ -101,11 +150,18 @@ export function ActivityFeed({ className }: ActivityFeedProps) {
   return (
     <Card className={className}>
       <CardHeader>
-        <CardTitle className="text-base font-medium text-black">Recent Activity</CardTitle>
+        <CardTitle className="text-base font-medium text-black">
+          Recent Activity
+          {isGuestUser && (
+            <Badge variant="outline" className="ml-2 text-xs">
+              Demo Data
+            </Badge>
+          )}
+        </CardTitle>
       </CardHeader>
       <CardContent>
         <div className="space-y-4 max-h-96 overflow-y-auto">
-          {activities.map((activity) => {
+          {displayData && displayData.map((activity) => {
             const Icon = getActivityIcon(activity.type);
             return (
               <div key={activity.id} className="flex items-start space-x-3">

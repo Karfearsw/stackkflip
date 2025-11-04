@@ -46,13 +46,18 @@ export default function DashboardPage() {
   const { data: session } = useSession();
   const [filters, setFilters] = useState<DashboardFiltersType>({});
   const [isGuestUser, setIsGuestUser] = useState(false);
+  const [guestUserData, setGuestUserData] = useState<any>(null);
   const router = useRouter();
   
-  // Check for guest access
+  // Check for guest access and load guest user data
   useEffect(() => {
     const guestAccess = localStorage.getItem('guestAccess');
     if (guestAccess === 'true') {
       setIsGuestUser(true);
+      const guestData = localStorage.getItem('guestUser');
+      if (guestData) {
+        setGuestUserData(JSON.parse(guestData));
+      }
     } else if (!session) {
       // If no session and no guest access, redirect to login
       router.push('/login');

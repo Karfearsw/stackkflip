@@ -6,6 +6,7 @@ import { tasksRouter } from "./tasks";
 import { offersRouter } from "./offers";
 import { analyticsRouter } from "./analytics";
 import { healthRouter } from "./health";
+import { propertiesRouter } from "./properties";
 
 export const appRouter = router({
   auth: authRouter,
@@ -13,6 +14,7 @@ export const appRouter = router({
   buyers: buyersRouter,
   tasks: tasksRouter,
   offers: offersRouter,
+  properties: propertiesRouter,
   analytics: analyticsRouter,
   health: healthRouter,
 });

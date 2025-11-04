@@ -3,19 +3,67 @@
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { trpc } from '@/lib/trpc-client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Badge } from '@/components/ui/badge';
 
 interface TasksChartProps {
   className?: string;
 }
 
+// Demo chart data for guest users
+const generateGuestTasksData = (days: number) => {
+  const data = [];
+  const now = new Date();
+  
+  for (let i = days; i >= 0; i--) {
+    const date = new Date(now);
+    date.setDate(date.getDate() - i);
+    
+    // Generate some realistic-looking data with trends
+    const dayOfWeek = date.getDay();
+    const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+    const multiplier = isWeekend ? 0.3 : 1; // Less activity on weekends
+    
+    data.push({
+      date: date.toISOString(),
+      pending: Math.floor((2 + Math.random() * 3) * multiplier),
+      inProgress: Math.floor((4 + Math.random() * 2) * multiplier),
+      completed: Math.floor((6 + Math.random() * 4) * multiplier),
+    });
+  }
+  
+  return data;
+};
+
 export function TasksChart({ className }: TasksChartProps) {
   const [days, setDays] = useState(30);
+  const [isGuestUser, setIsGuestUser] = useState(false);
+  const [guestData, setGuestData] = useState(() => generateGuestTasksData(30));
   
-  const { data: chartData, isLoading, error } = trpc.analytics.getTasksChart.useQuery({ days });
+  // Check if user is in guest mode
+  useEffect(() => {
+    const guestAccess = localStorage.getItem('guestAccess');
+    setIsGuestUser(guestAccess === 'true');
+  }, []);
+  
+  // Update guest data when days change
+  useEffect(() => {
+    if (isGuestUser) {
+      setGuestData(generateGuestTasksData(days));
+    }
+  }, [days, isGuestUser]);
+  
+  // Only query real data if not in guest mode
+  const { data: chartData, isLoading, error } = trpc.analytics.getTasksChart.useQuery(
+    { days }, 
+    { enabled: !isGuestUser }
+  );
+  
+  // Use guest demo data if in guest mode
+  const displayData = isGuestUser ? guestData : chartData;
 
-  if (isLoading) {
+  if (!isGuestUser && isLoading) {
     return (
       <Card className={className}>
         <CardHeader>
@@ -30,7 +78,7 @@ export function TasksChart({ className }: TasksChartProps) {
     );
   }
 
-  if (error) {
+  if (!isGuestUser && error) {
     return (
       <Card className={className}>
         <CardHeader>
@@ -48,7 +96,14 @@ export function TasksChart({ className }: TasksChartProps) {
   return (
     <Card className={className}>
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-base font-medium">Task Analytics</CardTitle>
+        <div className="flex items-center">
+          <CardTitle className="text-base font-medium">Task Analytics</CardTitle>
+          {isGuestUser && (
+            <Badge variant="outline" className="ml-2 text-xs">
+              Demo Data
+            </Badge>
+          )}
+        </div>
         <Select value={days.toString()} onValueChange={(value) => setDays(parseInt(value))}>
           <SelectTrigger className="w-32">
             <SelectValue />
@@ -63,7 +118,7 @@ export function TasksChart({ className }: TasksChartProps) {
       <CardContent>
         <div className="h-80">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={chartData}>
+            <BarChart data={displayData}>
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis 
                 dataKey="date" 

@@ -3,19 +3,66 @@
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { trpc } from '@/lib/trpc-client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Badge } from '@/components/ui/badge';
 
 interface BuyersChartProps {
   className?: string;
 }
 
+// Demo chart data for guest users
+const generateGuestBuyersData = (days: number) => {
+  const data = [];
+  const now = new Date();
+  
+  for (let i = days; i >= 0; i--) {
+    const date = new Date(now);
+    date.setDate(date.getDate() - i);
+    
+    // Generate some realistic-looking data with trends
+    const dayOfMonth = date.getDate();
+    const multiplier = Math.sin(dayOfMonth / 15) + 1.2; // Creates a wave pattern
+    
+    data.push({
+      date: date.toISOString(),
+      new: Math.floor((1 + Math.random() * 2) * multiplier),
+      active: Math.floor((3 + Math.random() * 4) * multiplier),
+      withOffers: Math.floor((2 + Math.random() * 2) * multiplier),
+    });
+  }
+  
+  return data;
+};
+
 export function BuyersChart({ className }: BuyersChartProps) {
   const [days, setDays] = useState(30);
+  const [isGuestUser, setIsGuestUser] = useState(false);
+  const [guestData, setGuestData] = useState(() => generateGuestBuyersData(30));
   
-  const { data: chartData, isLoading, error } = trpc.analytics.getBuyersChart.useQuery({ days });
+  // Check if user is in guest mode
+  useEffect(() => {
+    const guestAccess = localStorage.getItem('guestAccess');
+    setIsGuestUser(guestAccess === 'true');
+  }, []);
+  
+  // Update guest data when days change
+  useEffect(() => {
+    if (isGuestUser) {
+      setGuestData(generateGuestBuyersData(days));
+    }
+  }, [days, isGuestUser]);
+  
+  // Only query real data if not in guest mode
+  const { data: chartData, isLoading, error } = trpc.analytics.getBuyersChart.useQuery(
+    { days }, 
+    { enabled: !isGuestUser }
+  );
+  
+  // Use guest demo data if in guest mode
+  const displayData = isGuestUser ? guestData : chartData;
 
-  if (isLoading) {
+  if (!isGuestUser && isLoading) {
     return (
       <Card className={className}>
         <CardHeader>
@@ -30,7 +77,7 @@ export function BuyersChart({ className }: BuyersChartProps) {
     );
   }
 
-  if (error) {
+  if (!isGuestUser && error) {
     return (
       <Card className={className}>
         <CardHeader>
@@ -48,7 +95,14 @@ export function BuyersChart({ className }: BuyersChartProps) {
   return (
     <Card className={className}>
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-base font-medium text-black">Buyer Engagement</CardTitle>
+        <div className="flex items-center">
+          <CardTitle className="text-base font-medium text-black">Buyer Engagement</CardTitle>
+          {isGuestUser && (
+            <Badge variant="outline" className="ml-2 text-xs">
+              Demo Data
+            </Badge>
+          )}
+        </div>
         <Select value={days.toString()} onValueChange={(value) => setDays(parseInt(value))}>
           <SelectTrigger className="w-32">
             <SelectValue />
@@ -63,7 +117,7 @@ export function BuyersChart({ className }: BuyersChartProps) {
       <CardContent>
         <div className="h-80">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={chartData}>
+            <AreaChart data={displayData}>
               <CartesianGrid strokeDasharray="3 3" stroke="#CCCCCC" />
               <XAxis 
                 dataKey="date" 

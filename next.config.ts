@@ -27,6 +27,7 @@ const nextConfig: NextConfig = {
             key: 'Permissions-Policy',
             value: 'camera=(), microphone=(), geolocation=()',
           },
+          // CSP is enforced via src/middleware.ts to avoid duplication and ensure environment-aware policies
         ],
       },
     ];

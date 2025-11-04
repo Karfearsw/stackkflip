@@ -33,6 +33,26 @@ export function MainLayout({
     // Check for guest access
     const guestAccess = localStorage.getItem('guestAccess');
     if (guestAccess === 'true') {
+      // Auto-expire guest sessions
+      const expiryRaw = localStorage.getItem('guestAccessExpiry');
+      const expiry = expiryRaw ? parseInt(expiryRaw, 10) : 0;
+      if (expiry && Date.now() > expiry) {
+        try {
+          localStorage.removeItem('guestAccess');
+          localStorage.removeItem('guestUser');
+          localStorage.removeItem('guestAccessExpiry');
+          // Purge demo data keys
+          Object.keys(localStorage).forEach((key) => {
+            if (key.startsWith('guestData')) {
+              localStorage.removeItem(key);
+            }
+          });
+        } catch (e) {
+          // no-op
+        }
+        router.push('/login?guestExpired=1');
+        return;
+      }
       return; // Allow guest access
     }
     
@@ -64,6 +84,13 @@ export function MainLayout({
       <Sidebar />
       <div className="flex flex-1 flex-col overflow-hidden">
         <Header />
+        {/* Guest mode banner for clear visual distinction */}
+        {typeof window !== 'undefined' && localStorage.getItem('guestAccess') === 'true' && (
+          <div className="bg-yellow-50 border-b-2 border-yellow-400 text-yellow-800 px-6 py-3 flex items-center justify-between">
+            <span className="font-semibold">Guest Mode</span>
+            <span className="text-sm">Demo data only; cloud writes disabled</span>
+          </div>
+        )}
         {showNavigationHeader && (
           <NavigationHeader
             title={navigationTitle}

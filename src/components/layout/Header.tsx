@@ -22,12 +22,14 @@ export function Header() {
     // Clear guest access if present
     localStorage.removeItem('guestAccess');
     localStorage.removeItem('guestUser');
+    localStorage.removeItem('guestAccessExpiry');
     signOut({ callbackUrl: "/login" });
   };
 
   const handleGuestSignOut = () => {
     localStorage.removeItem('guestAccess');
     localStorage.removeItem('guestUser');
+    localStorage.removeItem('guestAccessExpiry');
     window.location.href = '/login';
   };
 

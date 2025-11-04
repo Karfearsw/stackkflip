@@ -27,6 +27,8 @@ export default function SignupPage() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [usernameAvailable, setUsernameAvailable] = useState<boolean | null>(null);
+  const [emailAvailable, setEmailAvailable] = useState<boolean | null>(null);
   const router = useRouter();
 
   useEffect(() => {
@@ -38,6 +40,9 @@ export default function SignupPage() {
       ...formData,
       [e.target.name]: e.target.value
     });
+    // Reset availability indicators when user types
+    if (e.target.name === 'username') setUsernameAvailable(null);
+    if (e.target.name === 'email') setEmailAvailable(null);
   };
 
   const handleRoleChange = (value: string) => {
@@ -45,6 +50,24 @@ export default function SignupPage() {
       ...formData,
       role: value
     });
+  };
+
+  const checkAvailability = async (field: 'username' | 'email') => {
+    try {
+      const params = new URLSearchParams();
+      if (field === 'username') params.set('username', formData.username);
+      if (field === 'email') params.set('email', formData.email);
+      const res = await fetch(`/api/auth/check-availability?${params.toString()}`);
+      const data = await res.json();
+      if (!res.ok) {
+        console.warn('Availability check failed:', data.error);
+        return;
+      }
+      if (typeof data.usernameAvailable === 'boolean') setUsernameAvailable(data.usernameAvailable);
+      if (typeof data.emailAvailable === 'boolean') setEmailAvailable(data.emailAvailable);
+    } catch (err) {
+      console.warn('Availability network error:', err);
+    }
   };
 
   const validateForm = () => {
@@ -74,6 +97,16 @@ export default function SignupPage() {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(formData.email)) {
       setError('Please enter a valid email address');
+      return false;
+    }
+
+    if (usernameAvailable === false) {
+      setError('Username is already taken. Please choose another.');
+      return false;
+    }
+
+    if (emailAvailable === false) {
+      setError('Email is already registered. Try signing in.');
       return false;
     }
 
@@ -137,8 +170,23 @@ export default function SignupPage() {
         return;
       }
 
-      console.log('❌ Supabase signup failed:', supabaseData.error);
+      console.log('❌ Supabase signup failed:', supabaseData.error, supabaseResponse.status, supabaseData.code);
       await analytics.trackAuthPerformance('/api/auth/signup-supabase', duration, false);
+
+      // If conflict, surface specific error and stop fallback
+      if (supabaseResponse.status === 409) {
+        if (supabaseData.code === 'USERNAME_TAKEN') {
+          setError('Username is already taken. Please choose another.');
+          setUsernameAvailable(false);
+        } else if (supabaseData.code === 'EMAIL_TAKEN') {
+          setError('Email is already registered. Try signing in.');
+          setEmailAvailable(false);
+        } else {
+          setError(supabaseData.error || 'Account conflict detected.');
+        }
+        await analytics.trackSignupFailure(supabaseData.error || 'Conflict', 'organic');
+        return;
+      }
 
       // Secondary: Try Prisma signup
       console.log('📡 Attempting Prisma signup fallback...');
@@ -208,18 +256,18 @@ export default function SignupPage() {
             lastName: '',
             password: '',
             confirmPassword: '',
-            role: 'investor'
-          });
-          return;
-        }
+              role: 'investor'
+            });
+            return;
+          }
 
-        console.log('❌ Fallback signup failed:', fallbackData.error);
-        await analytics.trackSignupFailure(fallbackData.error, 'organic');
-        setError(fallbackData.error || 'All signup methods failed. Please try again later.');
-      } else {
-        await analytics.trackSignupFailure(prismaData.error, 'organic');
-        setError(prismaData.error || 'Failed to create account. Please try again.');
-      }
+          console.log('❌ Fallback signup failed:', fallbackData.error);
+          await analytics.trackSignupFailure(fallbackData.error, 'organic');
+          setError(fallbackData.error || 'All signup methods failed. Please try again later.');
+        } else {
+          await analytics.trackSignupFailure(prismaData.error, 'organic');
+          setError(prismaData.error || 'Failed to create account. Please try again.');
+        }
 
     } catch (error) {
       console.error('💥 Signup error:', error);
@@ -303,14 +351,18 @@ export default function SignupPage() {
               <div className="space-y-2">
                 <Label htmlFor="username" className="text-black">Username</Label>
                 <Input
-                  id="username"
-                  name="username"
-                  type="text"
-                  value={formData.username}
-                  onChange={handleInputChange}
-                  required
-                  className="border-gray-300 focus:border-red-500 focus:ring-red-500"
-                />
+                id="username"
+                name="username"
+                type="text"
+                value={formData.username}
+                onChange={handleInputChange}
+                onBlur={() => checkAvailability('username')}
+                required
+                className="border-gray-300 focus:border-red-500 focus:ring-red-500"
+              />
+              {usernameAvailable === false && (
+                <p className="text-sm text-red-700 mt-1">This username is taken.</p>
+              )}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="email" className="text-black">Email</Label>
@@ -320,9 +372,13 @@ export default function SignupPage() {
                   type="email"
                   value={formData.email}
                   onChange={handleInputChange}
+                  onBlur={() => checkAvailability('email')}
                   required
                   className="border-gray-300 focus:border-red-500 focus:ring-red-500"
                 />
+                {emailAvailable === false && (
+                  <p className="text-sm text-red-700 mt-1">This email is already registered.</p>
+                )}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="role" className="text-black">Role</Label>

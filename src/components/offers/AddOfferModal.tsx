@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Calendar, DollarSign, Home, User } from "lucide-react";
+import { trpc } from "@/lib/trpc-client";
 
 interface AddOfferModalProps {
   open: boolean;
@@ -35,6 +36,30 @@ export function AddOfferModal({ open, onOpenChange }: AddOfferModalProps) {
     financingType: "CASH"
   });
 
+  const utils = trpc.useContext();
+  const { data: propertiesData } = trpc.properties.getAll.useQuery({ page: 1, limit: 100 });
+  const properties = propertiesData?.properties || [];
+  const createOffer = trpc.offers.create.useMutation({
+    onSuccess: () => {
+      utils.offers.getAll.invalidate();
+      utils.offers.getStats.invalidate();
+      onOpenChange(false);
+      // Reset form after closing
+      setFormData({
+        buyerName: "",
+        buyerEmail: "",
+        buyerPhone: "",
+        propertyId: "",
+        offerAmount: "",
+        earnestMoney: "",
+        closingDate: "",
+        contingencies: "",
+        notes: "",
+        financingType: "CASH"
+      });
+    },
+  });
+
   const handleInputChange = (field: string, value: string) => {
     setFormData(prev => ({
       ...prev,
@@ -44,32 +69,21 @@ export function AddOfferModal({ open, onOpenChange }: AddOfferModalProps) {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    
-    const offerData = {
-      ...formData,
+    if (!formData.propertyId || !formData.buyerName || !formData.offerAmount) {
+      return;
+    }
+
+    createOffer.mutate({
+      propertyId: formData.propertyId,
+      buyerName: formData.buyerName,
+      buyerEmail: formData.buyerEmail || undefined,
+      buyerPhone: formData.buyerPhone || undefined,
       offerAmount: parseFloat(formData.offerAmount) || 0,
-      earnestMoney: parseFloat(formData.earnestMoney) || 0,
-      status: "PENDING",
-      createdAt: new Date().toISOString(),
-    };
-    
-    console.log('Offer submitted:', offerData);
-    
-    // Reset form
-    setFormData({
-      buyerName: "",
-      buyerEmail: "",
-      buyerPhone: "",
-      propertyId: "",
-      offerAmount: "",
-      earnestMoney: "",
-      closingDate: "",
-      contingencies: "",
-      notes: "",
-      financingType: "CASH"
+      earnestMoney: formData.earnestMoney ? parseFloat(formData.earnestMoney) : undefined,
+      closingDate: formData.closingDate ? new Date(formData.closingDate) : undefined,
+      contingencies: formData.contingencies || undefined,
+      notes: formData.notes || undefined,
     });
-    
-    onOpenChange(false);
   };
 
   return (
@@ -143,10 +157,15 @@ export function AddOfferModal({ open, onOpenChange }: AddOfferModalProps) {
                     <SelectValue placeholder="Select a property" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="1">123 Main St - $450,000</SelectItem>
-                    <SelectItem value="2">456 Oak Ave - $325,000</SelectItem>
-                    <SelectItem value="3">789 Pine Rd - $275,000</SelectItem>
-                    <SelectItem value="4">321 Elm St - $520,000</SelectItem>
+                    <SelectItem value="all" disabled>All Properties</SelectItem>
+                    {properties.length === 0 && (
+                      <SelectItem value="none" disabled>No properties available</SelectItem>
+                    )}
+                    {properties.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.address} - {p.listPrice ? new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(p.listPrice) : "N/A"}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -239,8 +258,8 @@ export function AddOfferModal({ open, onOpenChange }: AddOfferModalProps) {
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button type="submit" onClick={handleSubmit} className="bg-red-500 hover:bg-red-600 text-white">
-            Submit Offer
+          <Button type="submit" onClick={handleSubmit} className="bg-red-500 hover:bg-red-600 text-white" disabled={createOffer.isPending}>
+            {createOffer.isPending ? "Submitting..." : "Submit Offer"}
           </Button>
         </DialogFooter>
       </DialogContent>

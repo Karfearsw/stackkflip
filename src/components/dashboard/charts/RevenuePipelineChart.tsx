@@ -3,6 +3,8 @@
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { trpc } from '@/lib/trpc-client';
+import { useState, useEffect } from 'react';
+import { Badge } from '@/components/ui/badge';
 
 interface RevenuePipelineChartProps {
   className?: string;
@@ -10,10 +12,37 @@ interface RevenuePipelineChartProps {
 
 const COLORS = ['#3b82f6', '#10b981', '#dc2626'];
 
-export function RevenuePipelineChart({ className }: RevenuePipelineChartProps) {
-  const { data: pipelineData, isLoading, error } = trpc.analytics.getRevenuePipeline.useQuery();
+// Demo data for guest users
+const GUEST_PIPELINE_DATA = {
+  pending: 450000,
+  pendingCount: 8,
+  accepted: 280000,
+  acceptedCount: 5,
+  rejected: 120000,
+  rejectedCount: 3,
+  totalValue: 850000,
+  averageOffer: 53125
+};
 
-  if (isLoading) {
+export function RevenuePipelineChart({ className }: RevenuePipelineChartProps) {
+  const [isGuestUser, setIsGuestUser] = useState(false);
+  
+  // Check if user is in guest mode
+  useEffect(() => {
+    const guestAccess = localStorage.getItem('guestAccess');
+    setIsGuestUser(guestAccess === 'true');
+  }, []);
+  
+  // Only query real data if not in guest mode
+  const { data: pipelineData, isLoading, error } = trpc.analytics.getRevenuePipeline.useQuery(
+    undefined, 
+    { enabled: !isGuestUser }
+  );
+  
+  // Use guest demo data if in guest mode
+  const displayData = isGuestUser ? GUEST_PIPELINE_DATA : pipelineData;
+
+  if (!isGuestUser && isLoading) {
     return (
       <Card className={className}>
         <CardHeader>
@@ -28,7 +57,7 @@ export function RevenuePipelineChart({ className }: RevenuePipelineChartProps) {
     );
   }
 
-  if (error || !pipelineData) {
+  if (!isGuestUser && (error || !pipelineData)) {
     return (
       <Card className={className}>
         <CardHeader>
@@ -43,11 +72,11 @@ export function RevenuePipelineChart({ className }: RevenuePipelineChartProps) {
     );
   }
 
-  const chartData = [
-    { name: 'Pending', value: pipelineData.pending, count: pipelineData.pendingCount },
-    { name: 'Accepted', value: pipelineData.accepted, count: pipelineData.acceptedCount },
-    { name: 'Rejected', value: pipelineData.rejected, count: pipelineData.rejectedCount },
-  ].filter(item => item.value > 0);
+  const chartData = displayData ? [
+    { name: 'Pending', value: displayData.pending, count: displayData.pendingCount },
+    { name: 'Accepted', value: displayData.accepted, count: displayData.acceptedCount },
+    { name: 'Rejected', value: displayData.rejected, count: displayData.rejectedCount },
+  ].filter(item => item.value > 0) : [];
 
   const CustomTooltip = ({ active, payload }: any) => {
     if (active && payload && payload.length) {
@@ -70,18 +99,25 @@ export function RevenuePipelineChart({ className }: RevenuePipelineChartProps) {
   return (
     <Card className={className}>
       <CardHeader>
-        <CardTitle className="text-base font-medium">Revenue Pipeline</CardTitle>
+        <div className="flex items-center">
+          <CardTitle className="text-base font-medium">Revenue Pipeline</CardTitle>
+          {isGuestUser && (
+            <Badge variant="outline" className="ml-2 text-xs">
+              Demo Data
+            </Badge>
+          )}
+        </div>
       </CardHeader>
       <CardContent>
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-4 text-sm">
             <div>
               <p className="text-gray-600">Total Value</p>
-              <p className="text-2xl font-bold">${pipelineData.totalValue.toLocaleString()}</p>
+              <p className="text-2xl font-bold">${displayData?.totalValue.toLocaleString() || '0'}</p>
             </div>
             <div>
               <p className="text-gray-600">Average Offer</p>
-              <p className="text-2xl font-bold">${Math.round(pipelineData.averageOffer).toLocaleString()}</p>
+              <p className="text-2xl font-bold">${Math.round(displayData?.averageOffer || 0).toLocaleString()}</p>
             </div>
           </div>
           

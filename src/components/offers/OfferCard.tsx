@@ -22,6 +22,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { trpc } from "@/lib/trpc-client";
+import { OfferStatus } from "@prisma/client";
 
 interface Offer {
   id: string;
@@ -54,6 +56,20 @@ interface OfferCardProps {
 }
 
 export function OfferCard({ offer, viewMode, getStatusColor, getStatusIcon }: OfferCardProps) {
+  const utils = trpc.useContext();
+  const updateOffer = trpc.offers.update.useMutation({
+    onSuccess: () => {
+      utils.offers.getAll.invalidate();
+      utils.offers.getStats.invalidate();
+    },
+  });
+  const deleteOffer = trpc.offers.delete.useMutation({
+    onSuccess: () => {
+      utils.offers.getAll.invalidate();
+      utils.offers.getStats.invalidate();
+    },
+  });
+
   const formatPrice = (price: number) => {
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
@@ -63,7 +79,13 @@ export function OfferCard({ offer, viewMode, getStatusColor, getStatusIcon }: Of
     }).format(price);
   };
 
-  const formatDate = (date?: Date) => {
+  const toDate = (d: any) => {
+    if (!d) return undefined;
+    return d instanceof Date ? d : new Date(d);
+  };
+
+  const formatDate = (dateInput?: any) => {
+    const date = toDate(dateInput);
     if (!date) return "N/A";
     return date.toLocaleDateString('en-US', {
       month: 'short',
@@ -74,6 +96,14 @@ export function OfferCard({ offer, viewMode, getStatusColor, getStatusIcon }: Of
 
   const getOfferPercentage = () => {
     return ((offer.offerAmount / offer.property.listPrice) * 100).toFixed(1);
+  };
+
+  const handleStatusChange = (status: OfferStatus) => {
+    updateOffer.mutate({ id: offer.id, status });
+  };
+
+  const handleDelete = () => {
+    deleteOffer.mutate({ id: offer.id });
   };
 
   if (viewMode === "list") {
@@ -103,23 +133,31 @@ export function OfferCard({ offer, viewMode, getStatusColor, getStatusIcon }: Of
                         <MoreHorizontal className="h-4 w-4" />
                       </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem>
-                        <Eye className="h-4 w-4 mr-2" />
-                        View Details
-                      </DropdownMenuItem>
-                      <DropdownMenuItem>
-                        <Edit className="h-4 w-4 mr-2" />
-                        Edit Offer
-                      </DropdownMenuItem>
-                      <DropdownMenuItem>
-                        <MessageSquare className="h-4 w-4 mr-2" />
-                        Contact Buyer
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onClick={() => handleStatusChange(OfferStatus.ACCEPTED)}>
+                      <CheckCircle className="h-4 w-4 mr-2" />
+                      Mark as Accepted
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleStatusChange(OfferStatus.REJECTED)}>
+                      <XCircle className="h-4 w-4 mr-2" />
+                      Mark as Rejected
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleStatusChange(OfferStatus.COUNTERED)}>
+                      <TrendingUp className="h-4 w-4 mr-2" />
+                      Mark as Countered
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleStatusChange(OfferStatus.WITHDRAWN)}>
+                      <XCircle className="h-4 w-4 mr-2" />
+                      Mark as Withdrawn
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={handleDelete}>
+                      <Edit className="h-4 w-4 mr-2" />
+                      Delete Offer
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
+            </div>
               
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
                 <div>
@@ -211,17 +249,25 @@ export function OfferCard({ offer, viewMode, getStatusColor, getStatusIcon }: Of
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem>
-                  <Eye className="h-4 w-4 mr-2" />
-                  View Details
+                <DropdownMenuItem onClick={() => handleStatusChange(OfferStatus.ACCEPTED)}>
+                  <CheckCircle className="h-4 w-4 mr-2" />
+                  Mark as Accepted
                 </DropdownMenuItem>
-                <DropdownMenuItem>
+                <DropdownMenuItem onClick={() => handleStatusChange(OfferStatus.REJECTED)}>
+                  <XCircle className="h-4 w-4 mr-2" />
+                  Mark as Rejected
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => handleStatusChange(OfferStatus.COUNTERED)}>
+                  <TrendingUp className="h-4 w-4 mr-2" />
+                  Mark as Countered
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => handleStatusChange(OfferStatus.WITHDRAWN)}>
+                  <XCircle className="h-4 w-4 mr-2" />
+                  Mark as Withdrawn
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={handleDelete}>
                   <Edit className="h-4 w-4 mr-2" />
-                  Edit Offer
-                </DropdownMenuItem>
-                <DropdownMenuItem>
-                  <MessageSquare className="h-4 w-4 mr-2" />
-                  Contact Buyer
+                  Delete Offer
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

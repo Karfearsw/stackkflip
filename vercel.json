@@ -1,14 +1,8 @@
 {
   "version": 2,
-  "env": {
-    "DATABASE_URL": "@database_url",
-    "NEXTAUTH_SECRET": "@nextauth_secret",
-    "NEXTAUTH_URL": "@nextauth_url"
-  },
   "functions": {
     "src/app/api/**/*.ts": {
       "maxDuration": 30
     }
-  },
-  "domains": ["flipstackk.kevnbenestate.org"]
+  }
 }

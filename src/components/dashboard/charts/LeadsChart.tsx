@@ -3,19 +3,68 @@
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { trpc } from '@/lib/trpc-client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Badge } from '@/components/ui/badge';
 
 interface LeadsChartProps {
   className?: string;
 }
 
+// Demo chart data for guest users
+const generateGuestLeadsData = (days: number) => {
+  const data = [];
+  const now = new Date();
+  
+  for (let i = days; i >= 0; i--) {
+    const date = new Date(now);
+    date.setDate(date.getDate() - i);
+    
+    // Generate some realistic-looking data with trends
+    const dayOfMonth = date.getDate();
+    const multiplier = Math.sin(dayOfMonth / 10) + 1.5; // Creates a wave pattern
+    
+    data.push({
+      date: date.toISOString(),
+      new: Math.floor(3 * multiplier + Math.random() * 5),
+      contacted: Math.floor(5 * multiplier + Math.random() * 3),
+      qualified: Math.floor(2 * multiplier + Math.random() * 2),
+      converted: Math.floor(1 * multiplier + Math.random() * 1),
+      lost: Math.floor(1 * multiplier + Math.random() * 2),
+    });
+  }
+  
+  return data;
+};
+
 export function LeadsChart({ className }: LeadsChartProps) {
   const [days, setDays] = useState(30);
+  const [isGuestUser, setIsGuestUser] = useState(false);
+  const [guestData, setGuestData] = useState(() => generateGuestLeadsData(30));
   
-  const { data: chartData, isLoading, error } = trpc.analytics.getLeadsChart.useQuery({ days });
+  // Check if user is in guest mode
+  useEffect(() => {
+    const guestAccess = localStorage.getItem('guestAccess');
+    setIsGuestUser(guestAccess === 'true');
+  }, []);
+  
+  // Update guest data when days change
+  useEffect(() => {
+    if (isGuestUser) {
+      setGuestData(generateGuestLeadsData(days));
+    }
+  }, [days, isGuestUser]);
+  
+  // Only query real data if not in guest mode
+  const { data: chartData, isLoading, error } = trpc.analytics.getLeadsChart.useQuery(
+    { days }, 
+    { enabled: !isGuestUser }
+  );
+  
+  // Use guest demo data if in guest mode
+  const displayData = isGuestUser ? guestData : chartData;
 
-  if (isLoading) {
+  if (!isGuestUser && isLoading) {
     return (
       <Card className={className}>
         <CardHeader>
@@ -30,7 +79,7 @@ export function LeadsChart({ className }: LeadsChartProps) {
     );
   }
 
-  if (error) {
+  if (!isGuestUser && error) {
     return (
       <Card className={className}>
         <CardHeader>
@@ -48,7 +97,14 @@ export function LeadsChart({ className }: LeadsChartProps) {
   return (
     <Card className={className}>
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-base font-medium">Leads Over Time</CardTitle>
+        <div className="flex items-center">
+          <CardTitle className="text-base font-medium">Leads Over Time</CardTitle>
+          {isGuestUser && (
+            <Badge variant="outline" className="ml-2 text-xs">
+              Demo Data
+            </Badge>
+          )}
+        </div>
         <Select value={days.toString()} onValueChange={(value) => setDays(parseInt(value))}>
           <SelectTrigger className="w-32">
             <SelectValue />
@@ -63,7 +119,7 @@ export function LeadsChart({ className }: LeadsChartProps) {
       <CardContent>
         <div className="h-80">
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={chartData}>
+            <LineChart data={displayData}>
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis 
                 dataKey="date" 

@@ -24,8 +24,13 @@ export function NavigationHeader({
   const handleBack = () => {
     if (customBackPath) {
       router.push(customBackPath);
-    } else {
+      return;
+    }
+    // Fallback: if no history, send to Dashboard
+    if (typeof window !== 'undefined' && window.history.length > 2) {
       router.back();
+    } else {
+      router.push('/dashboard');
     }
   };
 

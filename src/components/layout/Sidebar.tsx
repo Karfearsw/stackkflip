@@ -14,16 +14,29 @@ import {
   BarChart3,
   Settings,
   UserPlus,
+  Heart,
+  Cpu,
+  CreditCard,
+  Store,
+  Star,
+  Plus,
 } from "lucide-react";
 
 export function Sidebar() {
   const pathname = usePathname();
   
-  // Get task notifications
-  const { data: overdueTasks = [] } = trpc.tasks.getOverdueTasks.useQuery();
-  const { data: todayTasks = [] } = trpc.tasks.getTasksDueToday.useQuery();
+  // Check if guest user
+  const isGuestUser = typeof window !== 'undefined' && localStorage.getItem('guestAccess') === 'true';
   
-  const taskNotificationCount = overdueTasks.length + todayTasks.length;
+  // Get task notifications (skip for guest users)
+  const { data: overdueTasks = [] } = trpc.tasks.getOverdueTasks.useQuery(undefined, {
+    enabled: !isGuestUser
+  });
+  const { data: todayTasks = [] } = trpc.tasks.getTasksDueToday.useQuery(undefined, {
+    enabled: !isGuestUser
+  });
+  
+  const taskNotificationCount = isGuestUser ? 0 : overdueTasks.length + todayTasks.length;
 
   const navigation = [
     {
@@ -40,6 +53,12 @@ export function Sidebar() {
       badge: "New",
     },
     {
+      name: "New Entry",
+      href: "/new",
+      icon: Plus,
+      current: false,
+    },
+    {
       name: "Buyers",
       href: "/buyers",
       icon: Users,
@@ -49,6 +68,38 @@ export function Sidebar() {
       name: "Properties",
       href: "/properties",
       icon: Building,
+      current: false,
+    },
+    {
+      name: "Property Swipe",
+      href: "/swipe",
+      icon: Heart,
+      current: false,
+      badge: "Premium",
+    },
+    {
+      name: "Premium",
+      href: "/premium",
+      icon: Star,
+      current: false,
+    },
+    {
+      name: "AI Tools",
+      href: "/ai",
+      icon: Cpu,
+      current: false,
+      badge: "NEW",
+    },
+    {
+      name: "Credits",
+      href: "/credits",
+      icon: CreditCard,
+      current: false,
+    },
+    {
+      name: "Wholesaler Portal",
+      href: "/wholesaler",
+      icon: Store,
       current: false,
     },
     {

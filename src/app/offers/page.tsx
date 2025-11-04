@@ -11,6 +11,8 @@ import { OfferCard } from "@/components/offers/OfferCard";
 import { OfferFilters } from "@/components/offers/OfferFilters";
 import dynamic from "next/dynamic";
 import { ModalSkeleton } from "@/components/ui/LoadingSkeletons";
+import { trpc } from "@/lib/trpc-client";
+import { OfferStatus } from "@prisma/client";
 
 // Dynamic import for heavy modal component
 const AddOfferModal = dynamic(() => import("@/components/offers/AddOfferModal").then(mod => ({ default: mod.AddOfferModal })), {
@@ -19,97 +21,7 @@ const AddOfferModal = dynamic(() => import("@/components/offers/AddOfferModal").
 });
 import { Plus, Search, Filter, Grid, List, TrendingUp, Clock, CheckCircle, XCircle } from "lucide-react";
 
-// Mock data for offers
-const mockOffers = [
-  {
-    id: "1",
-    propertyId: "1",
-    property: {
-      address: "123 Main St",
-      city: "Austin",
-      state: "TX",
-      zipCode: "78701",
-      listPrice: 450000
-    },
-    buyerName: "John Smith",
-    buyerEmail: "john.smith@email.com",
-    buyerPhone: "(555) 123-4567",
-    offerAmount: 445000,
-    earnestMoney: 10000,
-    closingDate: new Date("2024-03-15"),
-    contingencies: "Inspection, Financing",
-    status: "PENDING",
-    notes: "First-time buyer, pre-approved for $500K",
-    createdAt: new Date("2024-01-20"),
-    updatedAt: new Date("2024-01-20")
-  },
-  {
-    id: "2",
-    propertyId: "2",
-    property: {
-      address: "456 Oak Ave",
-      city: "Austin",
-      state: "TX",
-      zipCode: "78702",
-      listPrice: 320000
-    },
-    buyerName: "Sarah Johnson",
-    buyerEmail: "sarah.j@email.com",
-    buyerPhone: "(555) 987-6543",
-    offerAmount: 315000,
-    earnestMoney: 5000,
-    closingDate: new Date("2024-02-28"),
-    contingencies: "Inspection only",
-    status: "ACCEPTED",
-    notes: "Cash buyer, quick close",
-    createdAt: new Date("2024-01-18"),
-    updatedAt: new Date("2024-01-19")
-  },
-  {
-    id: "3",
-    propertyId: "1",
-    property: {
-      address: "123 Main St",
-      city: "Austin",
-      state: "TX",
-      zipCode: "78701",
-      listPrice: 450000
-    },
-    buyerName: "Mike Davis",
-    buyerEmail: "mike.davis@email.com",
-    buyerPhone: "(555) 456-7890",
-    offerAmount: 430000,
-    earnestMoney: 8000,
-    closingDate: new Date("2024-03-01"),
-    contingencies: "Inspection, Financing, Appraisal",
-    status: "REJECTED",
-    notes: "Offer too low, multiple contingencies",
-    createdAt: new Date("2024-01-15"),
-    updatedAt: new Date("2024-01-16")
-  },
-  {
-    id: "4",
-    propertyId: "3",
-    property: {
-      address: "789 Pine Rd",
-      city: "Austin",
-      state: "TX",
-      zipCode: "78703",
-      listPrice: 680000
-    },
-    buyerName: "Lisa Wilson",
-    buyerEmail: "lisa.wilson@email.com",
-    buyerPhone: "(555) 321-0987",
-    offerAmount: 675000,
-    earnestMoney: 15000,
-    closingDate: new Date("2024-02-15"),
-    contingencies: "Inspection",
-    status: "COUNTERED",
-    notes: "Counter offer at $690K",
-    createdAt: new Date("2024-01-12"),
-    updatedAt: new Date("2024-01-14")
-  }
-];
+// Data now fetched from backend via tRPC
 
 export default function OffersPage() {
   const [searchTerm, setSearchTerm] = useState("");
@@ -121,25 +33,74 @@ export default function OffersPage() {
     dateRange: "all"
   });
 
-  const filteredOffers = mockOffers.filter(offer => {
-    const matchesSearch = 
-      offer.buyerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      offer.property.address.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      offer.buyerEmail.toLowerCase().includes(searchTerm.toLowerCase());
-    
-    const matchesStatus = filters.status === "all" || offer.status === filters.status;
-    const matchesProperty = filters.propertyId === "all" || offer.propertyId === filters.propertyId;
-    
-    return matchesSearch && matchesStatus && matchesProperty;
+  const statusParam = filters.status === "all" ? undefined : (filters.status as OfferStatus);
+  const propertyParam = filters.propertyId === "all" ? undefined : filters.propertyId;
+  const { data, isLoading, refetch } = trpc.offers.getAll.useQuery({ status: statusParam, propertyId: propertyParam, page: 1, limit: 20 });
+  const { data: stats } = trpc.offers.getStats.useQuery();
+
+  // Loading state
+  if (isLoading) {
+    return (
+      <MainLayout>
+        <div className="p-6">
+          <div className="flex justify-center items-center h-64">
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-red-600"></div>
+          </div>
+        </div>
+      </MainLayout>
+    );
+  }
+
+  // Client-side search and additional filters
+  const offers = (data?.offers || []).filter((offer) => {
+    const buyerName = offer.buyerName || "";
+    const propertyAddress = offer.property?.address || "";
+    const buyerEmail = offer.buyerEmail || "";
+    const matchesSearch =
+      buyerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      propertyAddress.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      buyerEmail.toLowerCase().includes(searchTerm.toLowerCase());
+
+    const matchesProperty =
+      filters.propertyId === "all" || offer.propertyId === filters.propertyId;
+
+    const matchesDateRange = (() => {
+      if (filters.dateRange === "all") return true;
+      const created = new Date(offer.createdAt as any);
+      const now = new Date();
+      const start = new Date(now);
+      switch (filters.dateRange) {
+        case "today":
+          start.setHours(0, 0, 0, 0);
+          break;
+        case "week":
+          start.setDate(now.getDate() - 7);
+          break;
+        case "month":
+          start.setMonth(now.getMonth() - 1);
+          break;
+        case "quarter":
+          start.setMonth(now.getMonth() - 3);
+          break;
+        case "year":
+          start.setFullYear(now.getFullYear() - 1);
+          break;
+        default:
+          return true;
+      }
+      return created >= start;
+    })();
+
+    return matchesSearch && matchesProperty && matchesDateRange;
   });
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case "PENDING": return "bg-red-100 text-red-800";
-      case "ACCEPTED": return "bg-black text-white";
-      case "REJECTED": return "bg-gray-800 text-white";
-      case "COUNTERED": return "bg-gray-600 text-white";
-      case "WITHDRAWN": return "bg-gray-100 text-gray-800";
+      case "PENDING": return "bg-yellow-100 text-yellow-800";
+      case "ACCEPTED": return "bg-green-100 text-green-800";
+      case "REJECTED": return "bg-red-100 text-red-800";
+      case "COUNTERED": return "bg-blue-100 text-blue-800";
+      case "WITHDRAWN": return "bg-gray-200 text-gray-700";
       default: return "bg-gray-100 text-gray-800";
     }
   };
@@ -155,8 +116,8 @@ export default function OffersPage() {
     }
   };
 
-  const totalOfferValue = mockOffers.reduce((sum, offer) => sum + offer.offerAmount, 0);
-  const averageOfferAmount = totalOfferValue / mockOffers.length;
+  const totalOfferValue = offers.reduce((sum, offer) => sum + Number(offer.offerAmount || 0), 0);
+  const averageOfferAmount = offers.length > 0 ? totalOfferValue / offers.length : 0;
 
   return (
     <MainLayout>
@@ -180,10 +141,10 @@ export default function OffersPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm text-gray-600">Total Offers</p>
-                  <p className="text-2xl font-bold">{mockOffers.length}</p>
+                  <p className="text-2xl font-bold">{stats?.total ?? offers.length}</p>
                 </div>
                 <div className="h-8 w-8 bg-blue-100 rounded-full flex items-center justify-center">
-                  <span className="text-blue-600 text-sm font-semibold">{mockOffers.length}</span>
+                  <span className="text-blue-600 text-sm font-semibold">{stats?.total ?? offers.length}</span>
                 </div>
               </div>
             </CardContent>
@@ -195,7 +156,7 @@ export default function OffersPage() {
                 <div>
                   <p className="text-sm text-gray-600">Pending</p>
                   <p className="text-2xl font-bold text-yellow-600">
-                    {mockOffers.filter(o => o.status === "PENDING").length}
+                    {stats?.pending ?? offers.filter(o => o.status === "PENDING").length}
                   </p>
                 </div>
                 <div className="h-8 w-8 bg-yellow-100 rounded-full flex items-center justify-center">
@@ -211,7 +172,7 @@ export default function OffersPage() {
                 <div>
                   <p className="text-sm text-gray-600">Accepted</p>
                   <p className="text-2xl font-bold text-green-600">
-                    {mockOffers.filter(o => o.status === "ACCEPTED").length}
+                    {stats?.accepted ?? offers.filter(o => o.status === "ACCEPTED").length}
                   </p>
                 </div>
                 <div className="h-8 w-8 bg-green-100 rounded-full flex items-center justify-center">
@@ -227,7 +188,7 @@ export default function OffersPage() {
                 <div>
                   <p className="text-sm text-gray-600">Avg. Offer</p>
                   <p className="text-2xl font-bold text-blue-600">
-                    ${Math.round(averageOfferAmount / 1000)}K
+                    ${offers.length > 0 ? Math.round(averageOfferAmount / 1000) : 0}K
                   </p>
                 </div>
                 <div className="h-8 w-8 bg-blue-100 rounded-full flex items-center justify-center">
@@ -281,10 +242,10 @@ export default function OffersPage() {
           ? "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" 
           : "space-y-4"
         }>
-          {filteredOffers.map((offer) => (
+          {offers.map((offer) => (
             <OfferCard
               key={offer.id}
-              offer={offer}
+              offer={offer as any}
               viewMode={viewMode}
               getStatusColor={getStatusColor}
               getStatusIcon={getStatusIcon}
@@ -292,7 +253,7 @@ export default function OffersPage() {
           ))}
         </div>
 
-        {filteredOffers.length === 0 && (
+        {offers.length === 0 && (
           <div className="text-center py-12">
             <div className="text-gray-400 mb-4">
               <Search className="h-12 w-12 mx-auto" />
@@ -314,7 +275,12 @@ export default function OffersPage() {
         {/* Add Offer Modal */}
         <AddOfferModal
           open={showAddModal}
-          onOpenChange={setShowAddModal}
+          onOpenChange={(open) => {
+            setShowAddModal(open);
+            if (!open) {
+              refetch();
+            }
+          }}
         />
       </div>
     </MainLayout>

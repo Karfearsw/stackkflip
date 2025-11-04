@@ -67,10 +67,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     if (existingUserByUsername) {
-      return res.status(400).json({ error: 'Username already exists' });
+      return res.status(409).json({ error: 'Username already exists', code: 'USERNAME_TAKEN' });
     }
 
     // Check if user already exists by email
+    if (!supabaseAdmin) {
+      return res.status(500).json({ error: 'Database client unavailable' });
+    }
     const { data: existingUserByEmail, error: emailCheckError } = await supabaseAdmin
       .from('User')
       .select('id')
@@ -83,7 +86,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     if (existingUserByEmail) {
-      return res.status(400).json({ error: 'Email already exists' });
+      return res.status(409).json({ error: 'Email already exists', code: 'EMAIL_TAKEN' });
     }
 
     // Hash password

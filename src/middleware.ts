@@ -74,8 +74,8 @@ export function middleware(request: NextRequest) {
       "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://vercel.live",
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: https:",
-      "font-src 'self' data:",
-      "connect-src 'self' https://flipstackk.kevnbenestate.org wss:",
+      "font-src 'self' data: https://perplexity.ai",
+      "connect-src 'self' https://flipstackk.kevnbenestate.org https://*.supabase.co https://*.supabase.com https://perplexity.ai wss:",
       "frame-ancestors 'none'",
       "base-uri 'self'",
       "form-action 'self'"

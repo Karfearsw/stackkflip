@@ -8,6 +8,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { trpc } from "@/lib/trpc-client";
 
 interface OfferFiltersProps {
   filters: {
@@ -19,6 +20,8 @@ interface OfferFiltersProps {
 }
 
 export function OfferFilters({ filters, onFiltersChange }: OfferFiltersProps) {
+  const { data: properties, isLoading: propsLoading } = trpc.properties.getAll.useQuery({ page: 1, limit: 50 });
+
   const updateFilter = (key: string, value: string) => {
     onFiltersChange({
       ...filters,
@@ -88,9 +91,21 @@ export function OfferFilters({ filters, onFiltersChange }: OfferFiltersProps) {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Properties</SelectItem>
-                  <SelectItem value="1">123 Main St</SelectItem>
-                  <SelectItem value="2">456 Oak Ave</SelectItem>
-                  <SelectItem value="3">789 Pine Rd</SelectItem>
+                  {propsLoading && (
+                    <SelectItem value="loading" disabled>
+                      Loading...
+                    </SelectItem>
+                  )}
+                  {!propsLoading && properties?.items?.length === 0 && (
+                    <SelectItem value="none" disabled>
+                      No properties
+                    </SelectItem>
+                  )}
+                  {!propsLoading && properties?.items?.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.address}{p.city ? `, ${p.city}` : ""}{p.state ? `, ${p.state}` : ""}{p.zipCode ? ` ${p.zipCode}` : ""}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>

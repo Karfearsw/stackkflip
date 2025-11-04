@@ -1,25 +1,24 @@
 import { z } from "zod";
 import { router, protectedProcedure } from "@/lib/trpc";
 import { OfferStatus } from "@prisma/client";
+import { errorLogger } from "@/lib/error-logger";
 
 export const offersRouter = router({
   getAll: protectedProcedure
     .input(
       z.object({
-        leadId: z.string().optional(),
-        buyerId: z.string().optional(),
+        propertyId: z.string().optional(),
         status: z.nativeEnum(OfferStatus).optional(),
         page: z.number().min(1).default(1),
         limit: z.number().min(1).max(100).default(10),
       })
     )
     .query(async ({ input, ctx }) => {
-      const { page, limit, leadId, buyerId, status } = input;
+      const { page, limit, propertyId, status } = input;
       const skip = (page - 1) * limit;
 
       const where = {
-        ...(leadId && { leadId }),
-        ...(buyerId && { buyerId }),
+        ...(propertyId && { propertyId }),
         ...(status && { status }),
       };
 
@@ -27,12 +26,7 @@ export const offersRouter = router({
         ctx.prisma.offer.findMany({
           where,
           include: {
-            lead: {
-              include: {
-                property: true,
-              },
-            },
-            buyer: true,
+            property: true,
           },
           orderBy: {
             createdAt: "desc",
@@ -60,16 +54,7 @@ export const offersRouter = router({
       const offer = await ctx.prisma.offer.findUnique({
         where: { id: input.id },
         include: {
-          lead: {
-            include: {
-              property: true,
-            },
-          },
-          buyer: {
-            include: {
-              preferences: true,
-            },
-          },
+          property: true,
         },
       });
 
@@ -83,29 +68,58 @@ export const offersRouter = router({
   create: protectedProcedure
     .input(
       z.object({
-        leadId: z.string(),
-        buyerId: z.string(),
+        propertyId: z.string(),
+        buyerName: z.string(),
+        buyerEmail: z.string().optional(),
+        buyerPhone: z.string().optional(),
         offerAmount: z.number().min(0),
-        terms: z.string().optional(),
+        earnestMoney: z.number().min(0).optional(),
+        closingDate: z.date().optional(),
+        contingencies: z.string().optional(),
         notes: z.string().optional(),
       })
     )
     .mutation(async ({ input, ctx }) => {
-      return ctx.prisma.offer.create({
-        data: {
-          ...input,
-          createdBy: ctx.session.user.id,
-          status: OfferStatus.DRAFT,
-        },
-        include: {
-          lead: {
-            include: {
-              property: true,
-            },
+      try {
+        const created = await ctx.prisma.offer.create({
+          data: {
+            propertyId: input.propertyId,
+            buyerName: input.buyerName,
+            buyerEmail: input.buyerEmail,
+            buyerPhone: input.buyerPhone,
+            offerAmount: input.offerAmount,
+            earnestMoney: input.earnestMoney,
+            closingDate: input.closingDate,
+            contingencies: input.contingencies,
+            notes: input.notes,
+            status: OfferStatus.PENDING,
           },
-          buyer: true,
-        },
-      });
+          include: {
+            property: true,
+          },
+        });
+
+        await errorLogger.info("Offer created", {
+          source: "api",
+          userId: ctx.session.user.id,
+          context: {
+            offerId: created.id,
+            propertyId: created.propertyId,
+            buyerName: created.buyerName,
+            offerAmount: created.offerAmount,
+          },
+        });
+
+        return created;
+      } catch (error) {
+        await errorLogger.error("Failed to create offer", {
+          source: "api",
+          userId: ctx.session.user.id,
+          error: error as Error,
+          context: input,
+        });
+        throw error;
+      }
     }),
 
   update: protectedProcedure
@@ -114,46 +128,81 @@ export const offersRouter = router({
         id: z.string(),
         offerAmount: z.number().min(0).optional(),
         status: z.nativeEnum(OfferStatus).optional(),
-        terms: z.string().optional(),
         notes: z.string().optional(),
+        earnestMoney: z.number().min(0).optional(),
+        closingDate: z.date().optional(),
+        contingencies: z.string().optional(),
       })
     )
     .mutation(async ({ input, ctx }) => {
       const { id, ...updateData } = input;
-
-      return ctx.prisma.offer.update({
-        where: { id },
-        data: updateData,
-        include: {
-          lead: {
-            include: {
-              property: true,
-            },
+      try {
+        const updated = await ctx.prisma.offer.update({
+          where: { id },
+          data: updateData,
+          include: {
+            property: true,
           },
-          buyer: true,
-        },
-      });
+        });
+
+        await errorLogger.info("Offer updated", {
+          source: "api",
+          userId: ctx.session.user.id,
+          context: {
+            offerId: updated.id,
+            status: updated.status,
+            offerAmount: updated.offerAmount,
+          },
+        });
+
+        return updated;
+      } catch (error) {
+        await errorLogger.error("Failed to update offer", {
+          source: "api",
+          userId: ctx.session.user.id,
+          error: error as Error,
+          context: input,
+        });
+        throw error;
+      }
     }),
 
   delete: protectedProcedure
     .input(z.object({ id: z.string() }))
     .mutation(async ({ input, ctx }) => {
-      await ctx.prisma.offer.delete({
-        where: { id: input.id },
-      });
+      try {
+        await ctx.prisma.offer.delete({
+          where: { id: input.id },
+        });
 
-      return { success: true };
+        await errorLogger.info("Offer deleted", {
+          source: "api",
+          userId: ctx.session.user.id,
+          context: { offerId: input.id },
+        });
+
+        return { success: true };
+      } catch (error) {
+        await errorLogger.error("Failed to delete offer", {
+          source: "api",
+          userId: ctx.session.user.id,
+          error: error as Error,
+          context: { offerId: input.id },
+        });
+        throw error;
+      }
     }),
 
   getStats: protectedProcedure.query(async ({ ctx }) => {
-    const [pending, accepted, rejected, countered] = await Promise.all([
-      ctx.prisma.offer.count({ where: { status: OfferStatus.SENT } }),
+    const [pending, accepted, rejected, countered, withdrawn] = await Promise.all([
+      ctx.prisma.offer.count({ where: { status: OfferStatus.PENDING } }),
       ctx.prisma.offer.count({ where: { status: OfferStatus.ACCEPTED } }),
       ctx.prisma.offer.count({ where: { status: OfferStatus.REJECTED } }),
-      ctx.prisma.offer.count({ where: { status: OfferStatus.EXPIRED } }),
+      ctx.prisma.offer.count({ where: { status: OfferStatus.COUNTERED } }),
+      ctx.prisma.offer.count({ where: { status: OfferStatus.WITHDRAWN } }),
     ]);
 
-    const total = pending + accepted + rejected + countered;
+    const total = pending + accepted + rejected + countered + withdrawn;
 
     return {
       total,
@@ -161,6 +210,7 @@ export const offersRouter = router({
       accepted,
       rejected,
       countered,
+      withdrawn,
       acceptanceRate: total > 0 ? (accepted / total) * 100 : 0,
     };
   }),

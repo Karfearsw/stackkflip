@@ -6,13 +6,19 @@ import FacebookProvider from "next-auth/providers/facebook";
 import { SupabaseAdapter } from "@auth/supabase-adapter";
 import bcrypt from "bcryptjs";
 import { prisma } from "./prisma";
+import { generateUsernameFromEmail, sanitizeUsername } from "./usernames";
 import { getDomainConfig } from "./domain";
 import { createClient } from "@supabase/supabase-js";
+import { getSupabaseConfig, getNextAuthConfig } from "./env-validation";
+
+// Get validated configuration
+const { url: supabaseUrl, serviceRoleKey: supabaseServiceKey } = getSupabaseConfig();
+const { secret: nextAuthSecret } = getNextAuthConfig();
 
 // Initialize Supabase client for adapter
 const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,
+  supabaseUrl,
+  supabaseServiceKey,
   {
     db: {
       schema: "next_auth",
@@ -22,8 +28,8 @@ const supabase = createClient(
 
 export const authOptions: NextAuthOptions = {
   adapter: SupabaseAdapter({
-    url: process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    secret: process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    url: supabaseUrl,
+    secret: supabaseServiceKey,
   }),
   providers: [
     GoogleProvider({
@@ -50,8 +56,12 @@ export const authOptions: NextAuthOptions = {
         }
 
         try {
+          const where = credentials.username.includes('@')
+            ? { email: credentials.username }
+            : { username: credentials.username };
+
           const user = await prisma.user.findUnique({
-            where: { username: credentials.username }
+            where
           });
 
           if (!user) {
@@ -97,11 +107,23 @@ export const authOptions: NextAuthOptions = {
 
           if (!existingUser) {
             // Create new user from OAuth profile
-            const names = user.name?.split(" ") || ["", ""];
+            const names = user.name?.split(" ") || ["User", ""];
+            // Configurable username generation, eliminating any 'Leads' prefix and applying optional env prefix
+            const username = user.email
+              ? generateUsernameFromEmail(user.email, {
+                  prefix: process.env.NEXT_PUBLIC_USERNAME_PREFIX || "",
+                  stripPrefixes: ["leads", "lead"],
+                  uniqueSuffix: true,
+                })
+              : `${sanitizeUsername(names[0], {
+                  prefix: process.env.NEXT_PUBLIC_USERNAME_PREFIX || "",
+                  stripPrefixes: ["leads", "lead"],
+                })}_${Math.random().toString(36).slice(2, 6)}`;
+
             await prisma.user.create({
               data: {
                 email: user.email!,
-                username: user.email!.split("@")[0] + "_" + Date.now(),
+                username,
                 firstName: names[0] || "User",
                 lastName: names.slice(1).join(" ") || "",
                 passwordHash: "", // OAuth users don't need password
@@ -147,7 +169,7 @@ export const authOptions: NextAuthOptions = {
   pages: {
     signIn: "/login",
   },
-  secret: process.env.NEXTAUTH_SECRET,
+  secret: nextAuthSecret,
   // Production multi-domain configuration
   trustHost: true,
   useSecureCookies: process.env.NODE_ENV === "production",
